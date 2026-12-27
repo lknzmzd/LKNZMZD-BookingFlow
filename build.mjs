@@ -22,7 +22,15 @@ write(
 )
 write(
   'licenses.txt',
-  ['@fontsource-variable/inter/LICENSE', 'lucide/LICENSE', 'preact/LICENSE']
+  [
+    '@fontsource-variable/inter/LICENSE',
+    'lucide/LICENSE',
+    'preact/LICENSE',
+    'qrcode/license',
+    'dijkstrajs/LICENSE.md',
+    'otpauth/LICENSE.md',
+    '@noble/hashes/LICENSE',
+  ]
     .map((p) => p + '\n' + fs.readFileSync('node_modules/' + p, 'utf8'))
     .join('\n\n'),
 )
@@ -40,7 +48,7 @@ await build({
   legalComments: 'eof',
 })
 const icons =
-  'CalendarDays ListChecks Users Layers Contact ChartColumn Settings ChevronsUpDown Menu Bell Search Link Plus SlidersHorizontal Check ChevronLeft ChevronRight ChevronDown Clock3 CalendarOff Inbox X Download CalendarCheck MapPin Mail Globe CalendarPlus Copy Wallet Pencil List RefreshCw CircleHelp'.split(
+  'CalendarDays ListChecks Users Layers Contact ChartColumn Settings ChevronsUpDown Menu Bell Search Link Plus SlidersHorizontal Check ChevronLeft ChevronRight ChevronDown Clock3 CalendarOff Inbox X Download CalendarCheck MapPin Mail Globe CalendarPlus Copy Wallet Pencil List RefreshCw CircleHelp LockKeyhole ShieldCheck KeyRound UserPlus Eye EyeOff'.split(
     ' ',
   )
 const sprite =
@@ -93,7 +101,7 @@ for (const lang of ['en', 'de']) {
    .map((g) => '<a href="' + url(lang, g[0]) + '">' + t(g[1]) + '</a>')
    .join(
      '',
-   )}</div></div><footer>LKNZMZD · BookingFlow 1.0 · <a href="/licenses.txt">${t('Licenses|Lizenzen')}</a></footer></article>`
+   )}</div></div><footer>LKNZMZD · BookingFlow 1.1 · <a href="/licenses.txt">${t('Licenses|Lizenzen')}</a></footer></article>`
     const json = {
       '@context': 'https://schema.org',
       '@type': id ? 'WebPage' : 'WebApplication',
@@ -106,7 +114,7 @@ for (const lang of ['en', 'de']) {
         ? {
             applicationCategory: 'BusinessApplication',
             operatingSystem: 'Any',
-            softwareVersion: '1.0.0',
+            softwareVersion: '1.1.0',
           }
         : {}),
     }

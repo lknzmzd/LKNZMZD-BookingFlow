@@ -174,6 +174,10 @@ export const route = document.body.dataset.mode,
   staffView = route.endsWith('desk'),
   bookPath = base + (isDemo ? 'demo/book/' : ''),
   deskPath = base + (isDemo ? 'demo/' : 'admin/')
+export function returnToSignIn() {
+  history.replaceState(null, '', deskPath)
+  location.reload()
+}
 export const alternate = (lang === 'en' ? '/de/' : '/') + location.pathname.slice(base.length)
 export const initials = (s) =>
   s
@@ -228,17 +232,24 @@ export function csv(rows) {
       .join('\r\n')
   )
 }
-export async function call(data, key = '') {
+export async function call(data) {
   if (isDemo) {
     const { localDemo } = await import('./demo.mjs')
     return localDemo({ ...data, lang, admin: staffView })
   }
-  const res = await fetch('/api/calendar', {
+  return post(staffView ? 'desk' : 'calendar', data)
+}
+export const auth = (action, fields = {}) => post('auth', { ...fields, action })
+async function post(route, data) {
+  const res = await fetch('/api/' + route, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
+    headers: { 'Content-Type': 'application/json' },
+    credentials: route === 'calendar' ? 'omit' : 'same-origin',
     body: JSON.stringify({ ...data, lang }),
   })
   const result = await res.json()
+  if (res.status === 401 && (route === 'desk' || data.action === 'account'))
+    window.dispatchEvent(new Event('bf-expired'))
   if (!res.ok) throw Error(result.error || 'Unable to connect.|Verbindung fehlgeschlagen.')
   return result
 }
@@ -321,7 +332,7 @@ export const stateOptions = (states) => Object.entries(states).map(([v, label]) 
 export function Footer() {
   return (
     <footer>
-      <span>LKNZMZD BookingFlow v1.0</span>
+      <span>LKNZMZD BookingFlow v1.1</span>
       <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
       <a href={alternate + location.hash}>{lang === 'en' ? 'Deutsch' : 'English'}</a>
     </footer>

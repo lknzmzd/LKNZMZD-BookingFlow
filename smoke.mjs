@@ -24,7 +24,9 @@ const command = spawn(
     '--persist-to',
     path,
     '--var',
-    'ADMIN_TOKEN:' + key,
+    'OWNER_SETUP_KEY:' + key,
+    '--var',
+    'MFA_KEY:' + crypto.randomUUID(),
     '--var',
     'RESEND_API_KEY:',
     '--var',
@@ -40,19 +42,27 @@ for (const stream of [command.stdout, command.stderr])
   stream.on('data', (v) => {
     log += v.toString().replaceAll(key, '[test key]')
   })
-async function request(q, password = '', url = origin) {
-  const response = await fetch(origin + '/api/calendar', {
+async function post(route, q, session = '', url = origin, headers = {}) {
+  const response = await fetch(origin + '/api/' + route, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       origin: url,
-      ...(password ? { authorization: 'Bearer ' + password } : {}),
+      ...(session ? { cookie: session } : {}),
+      ...headers,
     },
     body: JSON.stringify(q),
   })
   assert.match(response.headers.get('cache-control') || '', /no-store/)
-  return { status: response.status, data: await response.json() }
+  const cookie = response.headers.get('set-cookie') || ''
+  return { status: response.status, data: await response.json(), cookie, session: cookie.split(';')[0] }
 }
+const auth = (q, session) => post('auth', q, session)
+const request = (q, session, url) => post(session ? 'desk' : 'calendar', q, session, url)
+const pass = crypto.randomUUID(),
+  email = 'owner@example.com'
+const sign = { action: 'login', email, password: pass }
+
 try {
   for (let i = 0; i < 240 && !log.includes('Ready on http') && command.exitCode === null; i++)
     await delay(1000)
@@ -86,16 +96,35 @@ try {
   console.log('Passed both language versions, dashboards, assets, headers and 404 routing.')
   const board = { action: 'dashboard' }
   assert.equal((await request(board)).status, 401)
-  assert.equal((await request(board, 'invalid')).status, 401)
-  assert.equal((await request(board, key, 'https://example.org')).status, 403)
-  let db = (await request(board, key)).data
+  assert.equal((await post('desk', board, '', origin, { authorization: 'Bearer ' + key })).status, 401)
+  assert.equal((await post('auth', sign, '', 'https://example.org')).status, 403)
+  const create = { ...sign, action: 'register', setup: key, remember: true }
+  assert.equal((await auth({ ...create, setup: 'wrong' })).status, 403)
+  const firstOwner = await auth(create)
+  assert.equal(firstOwner.status, 200, JSON.stringify(firstOwner.data))
+  assert.match(firstOwner.cookie, /HttpOnly; SameSite=Strict; Max-Age=2592000/)
+  assert.equal((await auth(create)).status, 403)
+  const owner = firstOwner.session
+  assert.equal((await auth({ ...sign, password: 'wrong' })).status, 401)
+  assert.equal((await auth({ action: 'forgot', email })).status, 503)
+  assert.equal((await post('desk', board, owner, 'https://example.org')).status, 403)
+  let db = (await request(board, owner)).data
+  assert.equal(db.account.role, 'owner')
   assert.equal(db.rev, 0)
   assert.equal(db.emailEnabled, false)
-  async function save(action, x) {
-    const res = await request({ action, x, rev: db.rev }, key)
+  const save = async (action, x) => {
+    const res = await request({ action, x, rev: db.rev }, owner)
     assert.equal(res.status, 200, JSON.stringify(res.data).slice(0, 200))
     db = res.data
   }
+  await save('staff', {
+    name: 'Second',
+    role: 'Host',
+    hours: Array(7).fill([540, 1020]),
+    active: true,
+    color: 1,
+  })
+
   await save('staff', {
     name: 'QA',
     role: 'Host',
@@ -150,7 +179,88 @@ try {
   assert.equal(cancel.data.booking.status, 'cancelled')
   const next = await request(req)
   assert.equal(next.status, 200)
-  assert.equal((await request(board, key)).data.bookings.length, 2)
+  const all = (await request(board, owner)).data
+  assert.equal(all.bookings.length, 2)
+  const address = 'staff@example.com',
+    invite = { action: 'invite', staff: x.staff, email: address }
+  const link = await auth(invite, owner)
+  assert.equal(link.status, 200)
+  const activate = { action: 'accept', email: address, token: link.data.path.split('=')[1], password: pass }
+  assert.equal((await auth(activate)).status, 200)
+  assert.equal((await auth(activate)).status, 400)
+  const login = await auth({ ...sign, email: address })
+  assert.equal(login.status, 200)
+  assert.ok(!login.cookie.includes('Max-Age'))
+  const staff = login.session
+  const desk = (await request(board, staff)).data
+  assert.equal(desk.staff.length, 1)
+  assert.equal(desk.bookings.length, 2)
+  assert.ok(!JSON.stringify(desk).includes(token))
+  assert.ok(!('token' in desk.bookings[1]))
+  assert.equal((await post('calendar', { action: 'catalog' }, owner)).data.bookings, undefined)
+  const other = db.staff[1].id
+  for (const action of [
+    'config',
+    'staff',
+    'services',
+    'paid',
+    'edit',
+    'erase',
+    'book',
+    'move',
+    'unblock',
+  ]) {
+    assert.equal(
+      (await request({ action, rev: desk.rev, id: desk.bookings[1].id, x: { ...x, staff: other } }, staff))
+        .status,
+      403,
+      action,
+    )
+  }
+  const created = await request({ action: 'book', x: { ...x, staff: other }, rev: all.rev }, owner)
+  assert.equal(created.status, 200)
+  const secretBooking = created.data.bookings.at(-1)
+  assert.equal((await request(board, staff)).data.bookings.length, 2)
+  assert.equal(
+    (await request({ action: 'cancel', id: secretBooking.id, rev: created.data.rev }, staff)).status,
+    403,
+  )
+  const own = await request({ action: 'cancel', id: desk.bookings[1].id, rev: created.data.rev }, staff)
+  assert.equal(own.status, 200)
+  assert.equal(own.data.bookings.length, 2)
+  assert.equal((await auth(invite, staff)).status, 403)
+  assert.equal((await auth({ action: 'suspend', staff: x.staff }, owner)).status, 200)
+  assert.equal((await request(board, staff)).status, 401)
+  assert.equal((await auth({ ...sign, email: address })).status, 401)
+  assert.equal((await auth({ action: 'resume', staff: x.staff }, owner)).status, 200)
+  assert.equal((await request(board, staff)).status, 401)
+  console.log('Passed single-use onboarding, role enforcement, calendar isolation and session revocation.')
+  const start = await auth({ action: 'begin', current: pass }, owner)
+  assert.equal(start.status, 200)
+  const { URI } = await import('otpauth')
+  const code = URI.parse(start.data.uri).generate()
+  const enabled = await auth({ action: 'confirm', code }, owner)
+  assert.equal(enabled.status, 200)
+  assert.equal(enabled.data.codes.length, 8)
+  assert.equal((await request(board, owner)).status, 401)
+  assert.equal((await auth(sign)).data.challenge, true)
+  assert.equal((await auth({ ...sign, code })).status, 400)
+  const recover = { ...sign, code: enabled.data.codes[0] }
+  const newSession = await auth(recover)
+  assert.equal(newSession.status, 200)
+  assert.equal((await auth(recover)).status, 400)
+  const disable = await auth(
+    { action: 'disable', current: pass, code: enabled.data.codes[1] },
+    newSession.session,
+  )
+  assert.equal(disable.status, 200)
+  const finalSession = await auth(sign)
+  assert.equal(finalSession.status, 200)
+  assert.match((await auth({ action: 'logout' }, finalSession.session)).cookie, /Max-Age=0/)
+  assert.equal((await request(board, finalSession.session)).status, 401)
+  console.log(
+    'Passed authenticator enrollment, replay rejection, single-use recovery, logout and MFA changes.',
+  )
   console.log(
     'Passed private admin access, origin guard, public data separation, atomic slot contention (200 + 409), buffer, token checks, move, cancel and rebook.',
   )

@@ -1,19 +1,38 @@
-# LKNZMZD BookingFlow 1.0.0
+# LKNZMZD BookingFlow 1.1.0
 
 A bilingual appointment scheduler for one business and its team, built for Cloudflare Workers. Customers book available services. Staff manage the same schedule, review requests, and keep a visit history. The demo uses a fictional salon in Berlin.
 
 [Deployment steps](CLOUDFLARE.md) · [Google Search launch checklist](SEO.md)
 
+## What changed in 1.1
+
+**Upgrading an existing calendar?** Add a fresh `OWNER_SETUP_KEY` to the existing Worker before deployment if possible. Open `/admin/` to create the owner account once. The former `ADMIN_TOKEN` no longer grants access. Keep the Durable Object and its migration history in place. See [the upgrade instructions](CLOUDFLARE.md) for runtime secrets, recovery and rollout checks.
+
+| Who | Access |
+|---|---|
+| Customer | Book without a login. View, reschedule or cancel one appointment via its private link, subject to the change deadline. |
+| Owner | All calendars, clients, paid and unpaid markers, reports, exports, services, staff access and business settings. |
+| Invited staff | View their own appointments and contact details, create and move their visits, approve requests, mark attendance, cancel and manage their own time blocks. |
+
+The Worker checks permissions on every calendar request. Staff responses exclude customer management tokens, paid markers and other employees’ visits. The public booking endpoint never grants administrative access.
+
+- **Owner and staff sign-in** uses email and a 15–256 character password. Under **Team → Staff access**, invite an active person by email or send a private invitation link. Invitations last 48 hours and can be replaced or withdrawn. Suspend access to sign that person out on all devices.
+- **Remember me** keeps a session for up to 30 days on a trusted device. Otherwise the server expires the browser session after 12 hours. **My account** shows the expiry and active session count and supports both single-device and all-device sign-out.
+- **Forgot password?** sends a one-use recovery link valid for 30 minutes once Resend is configured. Changing or resetting a password revokes existing sessions. Set up email before relying on account recovery.
+- **Two-factor authentication** is optional for both roles. Under **My account**, verify the current password and use the QR code or manual key with an authenticator app. Keep the eight single-use recovery codes in a safe place. Password recovery still requires a second factor when enabled.
+
+Passwords use salted scrypt. The server stores digests of session, invitation, recovery and password-reset tokens. Authenticator secrets are encrypted using the independent `MFA_KEY` runtime secret. Do not lose or replace that key without planning for existing users. The Worker enforces a same-origin policy for the dashboard and throttles repeated account requests.
+
 ## Try it
 
-The **private preview** opens the interactive demo calendar. Select **Booking page** and then **Open booking page**. Choose a service and a team member, select a future date and available time, and enter fictional contact details. Keep the private link, try rescheduling and return to the calendar. The preview stores data in that browser only. The workspace menu has a reset option.
+Open `/demo/` for the interactive demo calendar. Select **Booking page** and then **Open booking page**. Choose a service and a team member, select a future date and available time, and enter fictional contact details. Keep the private link, try rescheduling and return to the calendar. The demo stores data in that browser only. The workspace menu has a reset option. Use the Worker to test real account features.
 
 The **production build** uses the following routes, also available under `/de/`.
 
 | Path | Use |
 | --- | --- |
 | `/` | Live booking page. Closed until configured. |
-| `/admin/` | Staff calendar behind the Worker access check |
+| `/admin/` | Owner setup, sign-in and private role-based calendar |
 | `/demo/` | Local demo calendar, isolated from production |
 | `/demo/book/` | Demo customer flow in the same browser |
 | `/online-booking/` | How to reserve and check a time |
@@ -25,16 +44,18 @@ Use Node.js 24 and npm with optional and development dependencies enabled.
 
 ```sh
 npm ci
-npm run check
-npm run test:worker
-npm run dry-run
+npm run release
 ```
 
-The check runs the scheduling tests, builds production HTML and JavaScript and verifies metadata, links and routing files. The Worker test launches Wrangler locally with isolated temporary storage, a disposable test key and outbound email disabled. It creates a team member and service, races two bookings for one slot, checks privacy boundaries, reschedules and cancels. Set TEST_PORT if 8887 is occupied. No Cloudflare login is needed for these local checks.
+This runs `npm run check` (unit tests, production build and site verification), `npm run test:worker` (Wrangler and Miniflare integration tests), and `npm run dry-run` (deployment packaging). The tests use disposable local storage and intercept outbound account mail. They cover permissions, invitation reuse, HTTPS cookies, recovery, session revocation, authenticators, competing bookings and customer links. Set `TEST_PORT` if 8887 is occupied. No Cloudflare login or live email credentials are needed.
 
-For interactive local work set a random development-only ADMIN_TOKEN of at least 32 characters in the ignored `.dev.vars` file. Keep email settings empty. Run `npx wrangler dev`, open the printed local address followed by `/admin/`, and use the key. Production and local data are separate. The optional `npm run preview:build` generates a static browser-only demonstration for private review. Always run `npm run check` to rebuild production before a Worker deployment.
+For interactive local work, create the ignored `.dev.vars` file with independent development-only values for `OWNER_SETUP_KEY` and `MFA_KEY`, each at least 32 characters. Leave email settings unset. Run `npm run dev`, open the printed localhost address followed by `/admin/`, and create the owner. Use test data only. Localhost uses a separate development cookie. Production requires HTTPS.
 
-## Team workflow
+The optional `npm run preview:build` generates a browser-only demo for private review. Always run `npm run check` again to restore the production build before deploying.
+
+## Operating the calendar
+
+The owner manages business configuration, exports and reports. Staff can follow appointment and time-block steps on their assigned calendar.
 
 1. Set the business identity, public contact, time zone and currency. Add team members, working days and hours, and a color for each person.
 2. Add services with durations, fees, cleanup buffers and eligible team members. An empty team selection enables every active person.
@@ -53,7 +74,7 @@ The private management link permits access to a single appointment. Anyone with 
 
 ## Operating boundaries
 
-- One business, one shared administrative role and one Cloudflare Durable Object per deployment. Every authorized operator has access to all appointment data. No separate staff accounts, per-branch permissions or multi-business tenancy. Use a dedicated installation per business. The secret stays in memory in the active staff page. Refreshing requires sign-in.
+- One business, one owner, one account per invited staff calendar and one Cloudflare Durable Object per deployment. For different businesses, deploy separate Workers and storage. This release has no cross-business account system.
 - One appointment per person at a time, one regular shift per weekday, with optional blocks. Room capacity, group classes, repeat series, waiting lists and payment processing are outside this release.
 - Designed for small calendars with up to 100 staff, 100 services, 1,000 time blocks and 5,000 appointment records. Reads load the active calendar into memory. Archive and review retention before reaching limits. An administrator may permanently delete inactive visits. Exports are records for review, not a database restore mechanism.
 - Active staff pages refresh on focus and every minute outside dialogs. Stale writes fail. If another person changed the calendar, close the dialog and refresh before editing again.
@@ -62,4 +83,4 @@ The private management link permits access to a single appointment. Anyone with 
 
 ## Source map
 
-`engine.mjs` defines dates, availability and validations shared by the demo and Worker. `worker.mjs` implements authenticated administration, public reservation endpoints, persistent storage, transactional writes and email alarms. The JSX files implement the UI. `build.mjs` generates language routes, assets, SEO data and third-party notices. The build output includes local Inter fonts and Lucide icons. The Worker serves the generated static assets and the booking API from the same origin.
+`engine.mjs` defines dates, availability and validations shared by the demo and Worker. `worker.mjs` implements authenticated administration, public reservation endpoints, persistent storage, transactional writes and email alarms. `accounts.mjs` defines account storage, role checks and session handling. `access.jsx` implements registration, sign-in, invitations and security settings. Other JSX files implement the booking and calendar screens. `build.mjs` generates language routes, assets, SEO data and third-party notices. The build output includes local Inter fonts and Lucide icons. The Worker serves the generated static assets and the booking API from the same origin.

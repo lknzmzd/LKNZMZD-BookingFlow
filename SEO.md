@@ -4,7 +4,7 @@ The proposed public origin is `https://bookingflow.lknzmzd.com`. This is a techn
 
 ## Included in the production build
 
-Each route has unique HTML copy and metadata in English and German. The build supplies self-referencing canonical URLs, en/de/x-default hreflang, a public sitemap, robots.txt, social card, WebApplication markup for the booking page and WebPage markup for guides. Admin and demo pages carry noindex and are excluded from the sitemap. Appointment details are never written into generated HTML or search metadata. Customer link fragments are private and must not be used in analytics or public links.
+Each route has unique HTML copy and metadata in English and German. The build supplies self-referencing canonical URLs, en/de/x-default hreflang, a public sitemap, robots.txt, social card, WebApplication markup for the booking page and WebPage markup for guides. Admin and demo pages carry noindex and are excluded from the sitemap. Appointment details are never written into generated HTML or search metadata. Keep customer, invitation and password reset links private. Never collect URL fragments in analytics. Share only the public page for acquisition. The admin pages remove invitation and reset fragments from the address bar before showing the form.
 
 | Route | Search intent |
 |---|---|

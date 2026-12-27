@@ -51,12 +51,14 @@ export function TeamList() {
     <div class="teamList">
       <div class="between">
         <h3>{t('Team calendars|Teamkalender')}</h3>
-        <Tool
-          label="Add team member|Teammitglied hinzufügen"
-          i="Plus"
-          size={16}
-          onClick={() => open('staff')}
-        />
+        {db.account?.role !== 'staff' && (
+          <Tool
+            label="Add team member|Teammitglied hinzufügen"
+            i="Plus"
+            size={16}
+            onClick={() => open('staff')}
+          />
+        )}
       </div>
       {db.staff.map((p) => (
         <button class={'teamItem tone' + p.color} aria-pressed={selected(p.id)} onClick={() => pick(p.id)}>

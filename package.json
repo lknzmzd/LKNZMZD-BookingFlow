@@ -1,6 +1,6 @@
 {
   "name": "lknzmzd-bookingflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,15 +13,20 @@
     "deploy": "wrangler deploy",
     "dry-run": "wrangler deploy --dry-run",
     "preview:build": "node build.mjs --demo",
-    "test:worker": "node smoke.mjs"
+    "test:worker": "node smoke.mjs && node mail-smoke.mjs",
+    "dev": "npm run build && wrangler dev --local",
+    "release": "npm run check && npm run test:worker && npm run dry-run"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.5",
     "lucide": "0.468.0",
-    "preact": "10.26.9"
+    "otpauth": "9.4.1",
+    "preact": "10.26.9",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
+    "miniflare": "5.20261217.1",
     "sharp": "0.35.5",
     "wrangler": "4.177.0"
   }

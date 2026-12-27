@@ -1927,3 +1927,230 @@ body:has(.customer) .guideLink {
     font-size: 13px;
   }
 }
+
+/* Account screens use the calendar palette. */
+.signin {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 26px clamp(18px, 4vw, 70px);
+  gap: 38px;
+  background:
+    radial-gradient(ellipse at 2% 91%, #e0dbff 0, transparent 46%),
+    radial-gradient(ellipse at 86% 2%, #e9e5ff 0, transparent 48%), #f7f8fe;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.signin:before,
+.signin:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 92vw;
+  height: 92vw;
+  box-shadow:
+    0 0 0 1px #7762d413,
+    0 0 0 47px #ffffff20,
+    0 0 0 48px #7762d413,
+    0 0 0 95px #ffffff20,
+    0 0 0 96px #7762d413,
+    0 0 0 143px #ffffff20,
+    0 0 0 144px #7762d413;
+  border-radius: 50%;
+}
+.signin:before {
+  bottom: -68vw;
+  left: -42vw;
+}
+.signin:after {
+  top: -68vw;
+  right: -42vw;
+}
+.accessHeader,
+.accessLegal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.accessHeader .brand {
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 720;
+  letter-spacing: -0.05em;
+}
+.accessHeader .text {
+  color: #4d5270;
+  gap: 7px;
+}
+.accessCard {
+  width: min(100%, 458px);
+  margin: auto;
+  min-width: 0;
+  align-self: center;
+  background: white;
+  border-radius: 22px;
+  border: 1px solid #e4e6f4;
+  box-shadow:
+    0 3px 7px #30254c04,
+    0 18px 62px #46349512;
+  padding: 36px 39px 26px;
+  --gap: 23px;
+}
+.accessIcon {
+  display: grid;
+  place-items: center;
+  background: var(--active);
+  border-radius: 15px;
+  width: 50px;
+  height: 50px;
+  color: var(--accent);
+  box-shadow: inset 0 1px 3px #8f7ffe12;
+}
+.accessCard h1 {
+  font-size: 29px;
+  font-weight: 710;
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+}
+.accessCard h1 + p {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.accessCard .field span {
+  font-size: 14px;
+  color: #30334c;
+  font-weight: 570;
+  margin-bottom: 8px;
+}
+.accessCard form {
+  --gap: 18px;
+}
+.accessCard input:not([type='checkbox']) {
+  height: 46px;
+  font-size: 15px;
+  padding-inline: 14px;
+  background: #fff;
+  border-radius: 10px;
+}
+.accessCard .check {
+  font-size: 13px;
+  gap: 7px;
+}
+.accessCard .btn.primary {
+  min-height: 46px;
+  border-radius: 10px;
+  font-size: 15px;
+  margin-top: 3px;
+}
+.accessCard .text {
+  font-size: 13px;
+  font-weight: 610;
+}
+.accessFoot {
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: center;
+  padding-top: 22px;
+}
+.accessFoot .text {
+  gap: 8px;
+  font-size: 14px;
+}
+.accessLegal {
+  justify-content: center;
+  gap: 19px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.accessLegal a:hover {
+  text-decoration: underline;
+}
+.accessBlock {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.accessBlock:first-child {
+  border-top: 0;
+  padding: 0;
+}
+.accessBlock p {
+  font-size: 14px;
+}
+.pw {
+  position: relative;
+}
+.pw .control input {
+  padding-right: 46px;
+}
+.pw .tool {
+  position: absolute;
+  bottom: 5px;
+  right: 7px;
+}
+.accessCard .pw .tool {
+  bottom: 8px;
+}
+.pwHint {
+  margin-top: -10px;
+}
+.backSign,
+.authQR,
+.authSecret {
+  align-self: center;
+}
+.authSecret {
+  letter-spacing: 0.04em;
+  word-break: break-all;
+  text-align: center;
+}
+.memberRow {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.memberRow div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.memberRow small {
+  display: block;
+  margin-top: 5px;
+}
+.recovery {
+  font-size: 13px;
+  justify-items: center;
+}
+@media (max-width: 530px) {
+  .signin {
+    padding: 20px 14px;
+    gap: 27px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .accessCard {
+    padding: 26px 22px 23px;
+    --gap: 18px;
+  }
+  .accessCard form {
+    --gap: 17px;
+  }
+  .accessCard h1 {
+    font-size: 25px;
+  }
+  .accessCard input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+  .accessHeader {
+    padding: 0 5px;
+  }
+  .accessHeader .brand {
+    font-size: 19px;
+  }
+  .accessCard .between {
+    gap: 13px;
+  }
+  .recovery {
+    grid-template-columns: 1fr;
+  }
+}

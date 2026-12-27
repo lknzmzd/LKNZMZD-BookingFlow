@@ -115,10 +115,15 @@ function Editor({ r, mode }) {
             'Activate a team member and a service before scheduling.|Vor der Terminvergabe Teammitglied und Leistung aktivieren.',
           )}
         </p>
-        <B onClick={() => open('staff')}>{t('Add member|Person hinzufügen')}</B>
-        <B primary onClick={() => open('services')}>
-          {t('Add service|Leistung hinzufügen')}
-        </B>
+        {db.account?.role !== 'staff' && (
+          <>
+            {' '}
+            <B onClick={() => open('staff')}>{t('Add member|Person hinzufügen')}</B>
+            <B primary onClick={() => open('services')}>
+              {t('Add service|Leistung hinzufügen')}
+            </B>
+          </>
+        )}
       </Modal>
     )
   return (
@@ -185,6 +190,7 @@ function Editor({ r, mode }) {
 function Detail({ r: b }) {
   const { db, save, open } = useApp(),
     task = useTask()
+  const owner = db.account?.role !== 'staff'
   const act = (action, x = {}) => task.run(() => save(action, x, b.id))
   return (
     <Modal title={b.name}>
@@ -200,7 +206,8 @@ function Detail({ r: b }) {
           {longDate(b.date)} · {range(b)} · {db.config.zone}
         </p>
         <p>
-          {b.staffName} · {money(db, b.price)} · {b.paid ? t('Paid|Bezahlt') : t('Unpaid|Offen')}
+          {b.staffName} · {money(db, b.price)}
+          {owner && ' · ' + (b.paid ? t('Paid|Bezahlt') : t('Unpaid|Offen'))}
         </p>
       </div>
       <div class="between">
@@ -208,7 +215,9 @@ function Detail({ r: b }) {
           <p>{b.email}</p>
           <p>{b.phone}</p>
         </div>
-        <Tool i="Pencil" label="Edit contact|Kontakt bearbeiten" onClick={() => open('edit', b)} />
+        {owner && (
+          <Tool i="Pencil" label="Edit contact|Kontakt bearbeiten" onClick={() => open('edit', b)} />
+        )}
       </div>
       {b.note && <p>{b.note}</p>}
       {active(b) && (
@@ -226,7 +235,9 @@ function Detail({ r: b }) {
               {t('Add to calendar|Zum Kalender')}
             </B>
           </div>
-          <Copy label="Copy private booking link|Privaten Buchungslink kopieren" value={manageLink(b)} />
+          {owner && (
+            <Copy label="Copy private booking link|Privaten Buchungslink kopieren" value={manageLink(b)} />
+          )}
           {eventTime(db.config.zone, b) <= Date.now() && (
             <div class="row">
               <B primary onClick={() => act('status', { status: 'completed' })}>
@@ -238,9 +249,11 @@ function Detail({ r: b }) {
         </>
       )}
       <div class="row">
-        <B i="Wallet" onClick={() => act('paid')}>
-          {b.paid ? t('Mark unpaid|Als offen markieren') : t('Mark paid|Als bezahlt markieren')}
-        </B>
+        {owner && (
+          <B i="Wallet" onClick={() => act('paid')}>
+            {b.paid ? t('Mark unpaid|Als offen markieren') : t('Mark paid|Als bezahlt markieren')}
+          </B>
+        )}
         {active(b) ? (
           <B
             cls="danger"
@@ -251,21 +264,23 @@ function Detail({ r: b }) {
             {t('Cancel appointment|Termin stornieren')}
           </B>
         ) : (
-          <B
-            cls="danger"
-            onClick={() => {
-              if (
-                confirm(
-                  t(
-                    'Permanently delete this record and remove it from reports?|Eintrag endgültig löschen und aus Berichten entfernen?',
-                  ),
+          owner && (
+            <B
+              cls="danger"
+              onClick={() => {
+                if (
+                  confirm(
+                    t(
+                      'Permanently delete this record and remove it from reports?|Eintrag endgültig löschen und aus Berichten entfernen?',
+                    ),
+                  )
                 )
-              )
-                act('erase')
-            }}
-          >
-            {t('Delete record|Eintrag löschen')}
-          </B>
+                  act('erase')
+              }}
+            >
+              {t('Delete record|Eintrag löschen')}
+            </B>
+          )
         )}
       </div>
       <ErrorBox msg={task.err} />
@@ -580,9 +595,16 @@ function Info({ mode, r }) {
               )
             : t('Team calendar|Teamkalender')}
         </p>
-        <B i="Settings" onClick={() => open('settings')}>
-          {t('Settings|Einstellungen')}
-        </B>
+        {!isDemo && (
+          <B i="ShieldCheck" onClick={() => open('account')}>
+            {t('Account & security|Konto und Sicherheit')}
+          </B>
+        )}
+        {db.account?.role !== 'staff' && (
+          <B i="Settings" onClick={() => open('settings')}>
+            {t('Settings|Einstellungen')}
+          </B>
+        )}
         <B
           i="RefreshCw"
           onClick={() =>
@@ -615,7 +637,7 @@ function Info({ mode, r }) {
             {t('Reset demo|Demo zurücksetzen')}
           </B>
         ) : (
-          <B onClick={logout}>{t('Sign out|Abmelden')}</B>
+          <B onClick={() => task.run(logout)}>{t('Sign out|Abmelden')}</B>
         )}
         <ErrorBox msg={task.err} />
       </Modal>

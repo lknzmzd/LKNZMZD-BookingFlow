@@ -1,38 +1,42 @@
 import { DurableObject } from 'cloudflare:workers'
 import { blank, mutate, query, reads, eventTime, by, tr, at, states } from './engine.mjs'
-const response = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-    },
+import { Accounts, AccountError, mailEnabled as enabled, staffScope, scoped } from './accounts.mjs'
+
+const response = (data, status = 200, cookie = null, local = false) => {
+  const headers = new Headers({
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
   })
+  if (cookie)
+    headers.set(
+      'Set-Cookie',
+      (local ? 'bf_dev=' : '__Host-bf=') +
+        cookie.value +
+        '; Path=/; HttpOnly; SameSite=Strict' +
+        (local ? '' : '; Secure') +
+        (cookie.seconds == null ? '' : '; Max-Age=' + cookie.seconds),
+    )
+  return Response.json(data, { status, headers })
+}
 const error = (message, status = 400) => response({ error: message }, status)
-const enabled = (env) =>
-  Boolean(env.RESEND_API_KEY && env.MAIL_FROM && /^https:\/\/[a-z\d.-]+$/i.test(env.PUBLIC_ORIGIN))
 const invalid = 'Request failed. Check your entries.|Anfrage fehlgeschlagen. Eingaben prüfen.'
+const unauthorized = 'Please sign in again.|Bitte erneut anmelden.'
 export default {
   async fetch(req, env) {
     const url = new URL(req.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
-    if (url.pathname !== '/api/calendar') return error('Not found', 404)
+    const route = url.pathname.slice(5)
+    if (!['auth', 'calendar', 'desk'].includes(route)) return error('Not found', 404)
     if (req.method !== 'POST' || req.headers.get('content-type') !== 'application/json')
       return error('JSON POST only', 405)
-    if (req.headers.has('origin') && req.headers.get('origin') !== url.origin) return error('Origin', 403)
-    if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 32)
-      return error(
-        'Online booking has not been activated yet.|Die Online-Buchung ist noch nicht aktiviert.',
-        503,
-      )
-    const input = req.headers.get('authorization') || ''
-    const auth = input ? new TextEncoder().encode(input) : null,
-      correct = new TextEncoder().encode('Bearer ' + env.ADMIN_TOKEN)
-    const admin = Boolean(
-      auth && auth.length === correct.length && crypto.subtle.timingSafeEqual(auth, correct),
-    )
-    if (input && !admin) return error('Invalid access key.|Ungültiger Zugangsschlüssel.', 401)
+    const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    if (!local && url.protocol !== 'https:') return error('HTTPS required', 403)
+    if ((route !== 'calendar' || req.headers.has('origin')) && req.headers.get('origin') !== url.origin)
+      return error('Origin', 403)
+    if (route !== 'calendar' && !local && url.origin !== env.PUBLIC_ORIGIN)
+      return error('Open the configured BookingFlow domain.|Konfigurierte BookingFlow-Domain öffnen.', 403)
+    if (req.headers.has('authorization')) return error(unauthorized, 401)
     const length = Number(req.headers.get('content-length'))
     if (!length || length > 16384) return error('Request size', 413)
     let payload
@@ -42,33 +46,67 @@ export default {
     } catch {
       return error(invalid)
     }
-    if (!admin && !['catalog', 'lookup', 'slots', 'book', 'cancel', 'move'].includes(payload.action))
-      return error('Sign in required.|Anmeldung erforderlich.', 401)
+    if (
+      route === 'calendar' &&
+      !['catalog', 'lookup', 'slots', 'book', 'cancel', 'move'].includes(payload.action)
+    )
+      return error(unauthorized, 401)
+    const raw =
+      (req.headers.get('cookie') || '')
+        .split(';')
+        .map((c) => c.trim())
+        .find((c) => c.startsWith(local ? 'bf_dev=' : '__Host-bf='))
+        ?.split('=')[1] || ''
     const stub = env.CALENDAR.get(env.CALENDAR.idFromName('main'))
     try {
-      const result = await stub.handle(payload, admin, req.headers.get('CF-Connecting-IP') || 'local')
-      return response(result.data, result.status)
+      const result = await stub.handle(payload, route, req.headers.get('CF-Connecting-IP') || 'local', raw)
+      return response(result.data, result.status, result.cookie, local)
     } catch {
       return error('Calendar unavailable. Please reload.|Kalender nicht verfügbar. Bitte neu laden.', 503)
     }
   },
 }
+
+async function sendAccountMail(env, mail) {
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + env.RESEND_API_KEY,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: JSON.stringify({ from: env.MAIL_FROM, ...mail }),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!res.ok) console.warn('BookingFlow account email rejected', res.status)
+    return res.ok
+  } catch {
+    console.warn('BookingFlow account email unavailable')
+    return false
+  }
+}
+
 export class CalendarStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
     this.storage = ctx.storage
     this.sql = ctx.storage.sql
     this.rate = new Map()
+    this.accounts = new Accounts(this.sql, env)
     this.sql.exec('CREATE TABLE IF NOT EXISTS setup (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS appointments (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS mail (id TEXT PRIMARY KEY, booking TEXT, kind TEXT, due INTEGER, tries INTEGER DEFAULT 0)',
     )
   }
-  load() {
+  metadata() {
     const base = this.sql.exec('SELECT body FROM setup WHERE id=1').toArray()[0]
     if (!base) return blank()
-    const db = JSON.parse(base.body)
+    return JSON.parse(base.body)
+  }
+  load() {
+    const db = this.metadata()
     db.bookings = this.sql
       .exec('SELECT body FROM appointments')
       .toArray()
@@ -85,7 +123,33 @@ export class CalendarStore extends DurableObject {
     this.rate.set(k, { count, bucket })
     return count <= (read ? 120 : 12)
   }
-  async handle(q, admin, ip) {
+  auth(q, ip, raw) {
+    try {
+      const now = Date.now()
+      this.accounts.limit(ip, q, now)
+      const result = this.storage.transactionSync(() => this.accounts.run(q, raw, this.metadata(), now))
+      if (result.mail) {
+        const delivery = sendAccountMail(this.env, result.mail)
+        if (q.action === 'invite')
+          return delivery.then((sent) => ({ data: { ...result.data, sent }, status: 200 }))
+        this.ctx.waitUntil(delivery)
+      }
+      return { data: result.data, cookie: result.cookie, status: 200 }
+    } catch (e) {
+      if (e instanceof AccountError) return { status: e.status, data: { error: e.message } }
+      return {
+        status: 503,
+        data: {
+          error:
+            'Account service unavailable. Check the Worker configuration.|Kontodienst nicht verfügbar. Worker-Einstellungen prüfen.',
+        },
+      }
+    }
+  }
+  async handle(q, route, ip, raw) {
+    if (route === 'auth') return this.auth(q, ip, raw)
+    const admin = route === 'desk'
+    let user
     const read = reads.includes(q.action)
     if (!admin && !this.limit(ip, read))
       return {
@@ -102,12 +166,18 @@ export class CalendarStore extends DurableObject {
     // A single SQLite transaction rechecks availability and writes the winning reservation.
     try {
       this.storage.transactionSync(() => {
+        if (admin) user = this.accounts.session(raw, this.metadata(), Date.now())
         db = this.load()
+        if (admin) staffScope(user, q, db)
         if (read) {
           result = query(db, q, admin)
           return
         }
         const { item, output, notify } = mutate(db, q, admin)
+        if (q.action === 'staff' && !item.active) {
+          const account = this.accounts.one('SELECT id FROM bf_users WHERE staff=?', item.id)
+          if (account) this.accounts.revoke(account.id)
+        }
         const { bookings, ...metadata } = db
         this.sql.exec('INSERT OR REPLACE INTO setup VALUES (1, ?)', JSON.stringify(metadata))
         if (q.action === 'erase') {
@@ -136,6 +206,7 @@ export class CalendarStore extends DurableObject {
         result = output
       })
     } catch (e) {
+      if (e instanceof AccountError) return { status: e.status, data: { error: e.message } }
       const message = e.message.includes('|') ? e.message : invalid
       return {
         status: message.includes('unavailable') || message.includes('Schedule changed') ? 409 : 400,
@@ -144,6 +215,9 @@ export class CalendarStore extends DurableObject {
     }
     if (changed) await this.schedule()
     if (admin) {
+      result = scoped(result, user)
+    }
+    if (user?.role === 'owner') {
       result = {
         ...result,
         mailFailures: this.sql.exec('SELECT count(*) AS n FROM mail WHERE tries>=5').one().n,

@@ -1,54 +1,77 @@
-# BookingFlow on Cloudflare Workers
+# BookingFlow 1.1 • Cloudflare deployment
 
-Use a Worker with static assets and a SQLite-backed Durable Object. Serving only the static files cannot run the live appointment API. No D1 database identifier, KV namespace, OAuth client or manual SQL initialization is required.
+Use **Workers with static assets**. The Worker serves the site and API together. One SQLite-backed Durable Object stores this business's calendar and accounts.
 
-| Workers Builds setting | Value |
+## If you already run version 1.0
+
+**Keep the existing Worker and its storage.** Set a fresh `OWNER_SETUP_KEY` in the Worker’s runtime secrets before deploying if possible. A Git integration tracking `main` can start the build as soon as the release lands. If it already deployed, add the key now and refresh the admin page. Published calendars continue to accept public appointments during owner setup. Until the key is configured and the owner is registered, nobody can enter the new dashboard.
+
+- Preserve `CALENDAR`, `CalendarStore`, the `v1` migration and the object name `main` in the same Cloudflare account. The new account tables are created alongside the existing data on first use. There is no import or new database ID. Record the current deployment and confirm your recovery plan before upgrading.
+- Retire the shared `ADMIN_TOKEN`. Version 1.1 rejects it for both sign-in and first-owner registration. Close old dashboard tabs and update any clients relying on the old authorization header.
+- Existing appointment links and business settings remain in the same calendar. Each team member needs a separate invitation for dashboard access.
+
+## Worker settings
+
+In [Cloudflare](https://dash.cloudflare.com/), select **Workers & Pages**. Open the existing Worker and its Builds settings. For a new installation, import the GitHub repository as a Worker and enable automatic dependency installation including development and optional dependencies.
+
+| Setting | Value |
 |---|---|
-| Repository | [lknzmzd/LKNZMZD-BookingFlow](https://github.com/lknzmzd/LKNZMZD-BookingFlow) |
+| GitHub | [lknzmzd/LKNZMZD-BookingFlow](https://github.com/lknzmzd/LKNZMZD-BookingFlow) |
 | Worker name | `lknzmzd-bookingflow` |
 | Production branch | `main` |
 | Root directory | `/` |
 | Build command | `npm run check` |
 | Deploy command | `npx wrangler deploy` |
-| Node build variable | `NODE_VERSION=24` |
-| Static assets | `./dist` configured in `wrangler.jsonc` |
-| Worker entry point | `worker.mjs` |
-| Durable Object | `CALENDAR` bound to `CalendarStore`, migration `v1` |
-| Proposed custom domain | `bookingflow.lknzmzd.com` |
-| Required runtime secret | `ADMIN_TOKEN` |
-| Optional email runtime secrets | `RESEND_API_KEY` and `MAIL_FROM` |
-| Default build origin | `SITE_ORIGIN=https://bookingflow.lknzmzd.com` |
-| Runtime origin for email links | `PUBLIC_ORIGIN` in `wrangler.jsonc` |
+| Build environment | `NODE_VERSION=24` |
+| Entry point and assets | `worker.mjs`, `./dist` with `ASSETS` |
+| Worker compatibility flag | `nodejs_compat` |
+| Durable Object | `CALENDAR` → `CalendarStore`, migration `v1` |
+| Custom domain | `bookingflow.lknzmzd.com` |
+| Build origin | `SITE_ORIGIN=https://bookingflow.lknzmzd.com` by default |
+| Runtime origin | `PUBLIC_ORIGIN` in [wrangler.jsonc](wrangler.jsonc) |
 
-## Connect Git and configure the Worker
+Check **Settings → Domains & Routes**. Keep the existing domain or add the custom domain on the active zone and verify HTTPS. Check existing DNS before adding a route. The repository does not replace DNS records. Only the exact configured HTTPS origin can use the live account and dashboard APIs. If changing hosts, set both origins to the same HTTPS URL without a path or trailing slash, then rebuild and redeploy. Use a separate Worker and separate storage for staging. Disable unused alternate hosts.
 
-1. In [Cloudflare](https://dash.cloudflare.com/), go to Workers & Pages and import a Git repository as a Worker. Allow the GitHub integration to read this private repository. Use the settings above and keep automated dependency installation enabled. Install development and optional dependencies to include the build tools.
-2. Confirm the production branch and Worker name. If the hostname will differ, change the build variable SITE_ORIGIN and the PUBLIC_ORIGIN value in the Wrangler file to the same final HTTPS origin without a trailing slash. The build variable creates permanent links, language alternates and the sitemap. The runtime variable creates customer links for email. Rebuild when changing domains.
-3. Deploy the first revision. The migration provisions the SQLite-backed class. The API returns 503 while the admin secret is missing or shorter than 32 characters. This is expected for an unconfigured Worker. Keep the original Durable Object binding, class name and migration history on future updates.
-4. In the Worker's runtime settings add **ADMIN_TOKEN** as an encrypted secret. Generate a unique random value of 32 bytes or more using a password manager. Never reuse GitHub credentials or the shared-account keyword. Do not send the value in chat or commit it. The CLI alternative is `npx wrangler secret put ADMIN_TOKEN` with interactive entry from an authenticated machine. Confirm the selected Cloudflare account first.
-5. Check existing DNS records. Add the custom domain under **Settings → Domains & Routes** on an active zone. Allow certificate issuance and verify HTTPS. Avoid replacing a route used by another application. Disable unused preview or workers.dev routes once the custom domain works. Use a separate Worker and data binding for staging.
-6. Open `https://bookingflow.lknzmzd.com/admin/` and sign in. Set business details, currency, time zone, advance notice, change window and booking interval. Add people and services, then enable public bookings. Use the live home page for customers. Never share the admin secret with customers.
-7. Before promoting the site, run a test with fictional data, download an ICS file, check private-link changes, approve a pending appointment, export CSV and cancel the test appointment. Verify the same booking appears in a separate staff browser. Review the [SEO checklist](SEO.md).
+## Runtime secrets
 
-## Optional email
+In the Worker's **Settings → Variables and Secrets**, choose **Secret** for each value. Save and deploy the runtime changes. Keep values out of Git, build logs and chat. Generate independent random values for the first two keys, each with at least 32 characters. For example, run `openssl rand -hex 32` separately for each and store the results in your password manager.
 
-Configure a verified sending domain and sender address with [Resend](https://resend.com/docs/api-reference/emails/send-email). Add RESEND_API_KEY and MAIL_FROM as encrypted runtime secrets. MAIL_FROM may be a verified sender such as `Bookings <appointments@your-domain.example>`. Replace the placeholder. Leave both absent to disable mail. Confirm that PUBLIC_ORIGIN already points to the live hostname. Use an inbox you control for the first test.
+| Name | When to set it | Purpose |
+|---|---|---|
+| `OWNER_SETUP_KEY` | Once, before opening registration | Restricts creation of the single owner. Remove after setup. |
+| `MFA_KEY` | Before anyone enables two-factor authentication | Encrypts authenticator secrets. Keep a recoverable, protected copy and keep the same key across releases. |
+| `RESEND_API_KEY` | For password resets, emailed invitations and appointment mail | Sending API key from [Resend](https://resend.com/docs/api-reference/emails/send-email) |
+| `MAIL_FROM` | With the Resend key | Sender on a verified domain, for example `Bookings <appointments@your-domain.example>`. Replace the placeholder. |
 
-New booking messages use the active interface language. A confirmed booking over 24 hours away also queues a reminder for 24 hours before the visit. Rescheduling replaces queued jobs. Cancelling removes the reminder. Email jobs use SQLite plus Durable Object alarms with bounded retries and per-job idempotency keys. Settings displays failed deliveries after five attempts. A successful provider request is not a guarantee of inbox delivery. Check provider activity and follow up manually on failures. No messages are sent by the demo.
+For a new deployment, the Worker can be created before the secrets are added. Account registration stays closed without the setup key. From a signed-in CLI, `npx wrangler secret put OWNER_SETUP_KEY` prompts privately. Repeat with the other names. Verify the Cloudflare account and Worker first. Adding a live secret can publish a Worker version.
 
-## Operations
+## First sign-in and team setup
 
-Use HTTPS and restrict staff access. Consider Cloudflare Access on the admin routes and appropriate edge rate limits or additional bot controls on the API. The built-in in-memory throttle limits anonymous traffic per IP and can reset on eviction. It is not a substitute for edge protection. Individual operators share one admin role. Rotate the key when access changes. Restrict exports and review data retention and privacy information with your business before launch.
+1. Open [the dashboard](https://bookingflow.lknzmzd.com/admin/) or [the German dashboard](https://bookingflow.lknzmzd.com/de/admin/). Choose a working email address you control, enter the setup key, and create a unique 15–256 character password. Check the email carefully as it will receive recovery links.
+2. Sign in again in a separate window. Confirm the right calendar, then remove `OWNER_SETUP_KEY` and any obsolete `ADMIN_TOKEN` from Cloudflare. Setup closes automatically on first registration. Setting a new key cannot reset an owner.
+3. In **My account**, choose **Set up authenticator**. Enter the current password, scan the QR code locally or type the manual key in an authenticator app, and verify a six-digit code within ten minutes. Save the eight single-use recovery codes privately before closing. Sign in again with a fresh code. Each person controls their own second factor. Replacing `MFA_KEY` without migrating the encrypted values prevents existing app codes from working. Password reset preserves two-factor verification. There is no bypass for a lost device and lost recovery codes.
+4. For a new calendar, set business details, time zone, currency, employees, hours, services, policies and publication in the dashboard. For an existing calendar, check those values before changing them.
+5. Under **Team → Staff access**, select an active person and their individual email. The invitation expires in 48 hours. Send it through Resend or copy the link and deliver it directly to the intended person. Replacing or withdrawing an invitation invalidates the old link. Suspending a login revokes its sessions. Suspending login alone keeps the person bookable. Change their availability separately if needed.
+
+## Email and session checks
+
+- With both mail secrets configured, test **Forgot password?** using a controlled inbox. The response is intentionally generic. The newest link works once for 30 minutes. Successful resets and password changes revoke all sessions. Without email configuration, password recovery is unavailable and private invitation links still work.
+- Account emails are sent directly. Check Resend activity and Worker warnings if delivery fails, then request a new link. Avoid click tracking or link rewriting on private emails. The booking queue separately retries failures up to five times and schedules a reminder 24 hours before eligible confirmed visits. Check **Settings** for failed booking emails. Demo data never triggers mail.
+- Verify the production cookie `__Host-bf` is Secure, HttpOnly, SameSite=Strict and scoped to `/`. Ordinary sessions expire within 12 hours. **Remember me** sets a 30-day limit. Use it only on a trusted device. Test **Sign out everywhere** from a second browser.
+- Verify staff can schedule on their own calendar and cannot access other employees, reports or settings. In a private browser, use fictional details and a controlled inbox to book without signing in. Check one private link, move the appointment and cancel it. Verify the changes on the calendar. Follow the [SEO checklist](SEO.md).
+
+## Verification and operations
 
 ```sh
 npm ci
-npm run check
-npm run test:worker
-npm run dry-run
+npm run release
 ```
 
-For manual deployment only, use `npx wrangler login`, confirm the account with `npx wrangler whoami`, then use `npx wrangler deploy`. The dry run does not publish. If the build cannot find package.json, select the repository root and main. For a service error, check the secret length, Durable Object migration and runtime logs without logging contact details, authorization headers or booking links.
+This runs the unit tests, production build, metadata and link checks, a local Worker test with disposable storage and a Wrangler dry run. It does not publish. For a manual release, authenticate with `npx wrangler login`, confirm the account using `npx wrangler whoami`, then run `npx wrangler deploy` from the repository root after verification.
 
-Use a compatible prior Worker version to roll back application changes, and revert the source change before the next build. Do not delete the Durable Object namespace or change its identity during rollback. Rolling back code does not roll back booking records. Plan and test recovery separately.
+- **Origin error** — Use the configured HTTPS host for the dashboard. A preview hostname will fail the origin check. A static-only deployment has no account API.
+- **No owner form** — Check the runtime setup secret length, account and environment. If the sign-in form is already visible, the calendar has an owner. First-time setup never recovers an account.
+- **Login or registration fails under load** — Inspect Worker and Durable Object errors and CPU usage. Password hashing intentionally requires substantial CPU and memory. Test on the intended plan before rollout. Keep rate limits on authentication and public bookings. Exclude API responses from caching and avoid logging credentials, contact details, cookies, private links or request bodies.
+- **Rollback** — Prefer a compatible v1.1 revision. A rollback to 1.0 restores its shared-token model and cannot use the new logins. Restrict access first. Keep the Durable Object and its migration history intact. Code rollback does not revert data. Protect calendar and account backups and test recovery separately.
 
-[Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) · [Alarms](https://developers.cloudflare.com/durable-objects/api/alarms/)
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) · [Durable Object limits](https://developers.cloudflare.com/durable-objects/platform/limits/)

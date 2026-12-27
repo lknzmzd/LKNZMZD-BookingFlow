@@ -1,3 +1,4 @@
+import { Account, SignIn, takeLink } from './access.jsx'
 import { render } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { Calendar, Mini, TeamList } from './calendar.jsx'
@@ -15,10 +16,11 @@ import {
   isDemo,
   alternate,
   bookPath,
-  deskPath,
+  returnToSignIn,
   lang,
   staffView,
   call,
+  auth,
   ErrorBox,
   useTask,
   Field,
@@ -50,9 +52,9 @@ const pages = {
 const pageCode = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'calendar')
 function Desk() {
   const [db, D] = useState(null),
-    [password, K] = useState(''),
-    key = useRef(''),
-    [page, G] = useState(pageCode),
+    [link] = useState(() => (isDemo ? null : takeLink())),
+    [checking, Loading] = useState(true),
+    [requestedPage, G] = useState(pageCode),
     [modal, M] = useState(null),
     [menu, T] = useState(false),
     [focus, F] = useState(''),
@@ -63,16 +65,35 @@ function Desk() {
     [now, update] = useState(Date.now()),
     [needle, Q] = useState(''),
     task = useTask()
-  async function refresh(pass = key.current) {
-    const next = await call({ action: 'dashboard' }, pass)
-    key.current = pass
-    K('')
+  const restricted = db?.account?.role === 'staff'
+  const allowed = (p) => !restricted || ['calendar', 'appointments'].includes(p)
+  const page = allowed(requestedPage) ? requestedPage : 'calendar'
+  const identity = useRef('')
+  async function refresh() {
+    const next = await call({ action: 'dashboard' })
+    if (identity.current && identity.current !== next.account?.id) return location.reload()
+    identity.current = next.account?.id || ''
     D((prev) => (prev && prev.rev > next.rev ? prev : next))
   }
   useEffect(() => {
-    if (isDemo) task.run(refresh)
+    const expire = () => {
+      D(null)
+      M(null)
+      T(false)
+      identity.current = ''
+      Loading(false)
+    }
+    window.addEventListener('bf-expired', expire)
+    if (link) Loading(false)
+    else
+      refresh()
+        .catch((e) => {
+          if (isDemo) task.set(e.message)
+        })
+        .finally(() => Loading(false))
     const tick = setInterval(() => update(Date.now()), 30000)
     const route = () => {
+      if (/^#(invite|reset)=/.test(location.hash)) return location.reload()
       G(pageCode())
       M(null)
       T(false)
@@ -80,6 +101,7 @@ function Desk() {
     }
     window.addEventListener('hashchange', route)
     return () => {
+      window.removeEventListener('bf-expired', expire)
       clearInterval(tick)
       window.removeEventListener('hashchange', route)
     }
@@ -104,36 +126,28 @@ function Desk() {
     const t = setTimeout(() => N(''), 3000)
     return () => clearTimeout(t)
   }, [toast])
-  if (!db)
-    return (
-      <section class="center">
-        <div class="paper stack login">
-          <Brand />
-          {!isDemo ? (
-            <form class="stack" onSubmit={submit(task, () => refresh(password))}>
-              <h1>{t('Staff sign in|Teamanmeldung')}</h1>
-              <Field
-                type="password"
-                autoComplete="current-password"
-                label="Admin access key|Admin-Schlüssel"
-                value={password}
-                required
-                onChange={K}
-              />
-              <B primary disabled={task.busy} type="submit">
-                {t('Sign in|Anmelden')}
-              </B>
-              <a class="text" href={base}>
-                {t('Customer booking|Termin buchen')}
-              </a>
-            </form>
-          ) : (
+  if (!db) {
+    if (checking || isDemo)
+      return (
+        <section class="center">
+          <div class="stack">
+            <Brand />
             <p>{t('Loading calendar…|Kalender wird geladen…')}</p>
-          )}
-          <ErrorBox msg={task.err} />
-        </div>
-      </section>
+            <ErrorBox msg={task.err} />
+          </div>
+        </section>
+      )
+    return (
+      <SignIn
+        link={link}
+        initialError={task.err}
+        onLogin={async () => {
+          task.set('')
+          await refresh()
+        }}
+      />
     )
+  }
   const clock = local(db.config.zone, now),
     today = clock.date,
     pending = db.bookings.filter((b) => b.status === 'pending').length
@@ -156,7 +170,8 @@ function Desk() {
     M({ type, record, extra })
   }
   async function save(action, x = {}, id) {
-    const next = await call({ action, x, id, rev: db.rev }, key.current)
+    const next = await call({ action, x, id, rev: db.rev })
+    if (next.account?.id !== db.account?.id) return location.reload()
     D(next)
     M(null)
     N(t('Changes saved|Änderungen gespeichert'))
@@ -201,9 +216,9 @@ function Desk() {
     choose,
     needle,
     Q,
-    logout: () => {
-      key.current = ''
-      location.replace(deskPath)
+    logout: async () => {
+      await auth('logout')
+      returnToSignIn()
     },
     refresh,
   }
@@ -215,30 +230,44 @@ function Desk() {
       <aside class={menu ? 'visible' : ''}>
         <Brand />
         <nav>
-          {Object.entries(pages).map(([v, [i, title]]) => (
-            <button
-              class={'nav ' + (page === v ? 'sel' : '')}
-              aria-current={page === v ? 'page' : undefined}
-              onClick={() => go(v)}
-            >
-              <I n={i} s={19} />
-              {t(title)}
-              {v === 'appointments' && pending > 0 && <b>{pending}</b>}
-            </button>
-          ))}
+          {Object.entries(pages)
+            .filter(([v]) => allowed(v))
+            .map(([v, [i, title]]) => (
+              <button
+                class={'nav ' + (page === v ? 'sel' : '')}
+                aria-current={page === v ? 'page' : undefined}
+                onClick={() => go(v)}
+              >
+                <I n={i} s={19} />
+                {t(title)}
+                {v === 'appointments' && pending > 0 && <b>{pending}</b>}
+              </button>
+            ))}
         </nav>
         <Mini />
         <TeamList />
         <div class="bottom">
-          <button class="nav" onClick={() => open('settings')}>
-            <I n="Settings" s={19} />
-            {t('Settings|Einstellungen')}
-          </button>
+          {!isDemo && (
+            <button class="nav" onClick={() => open('account')}>
+              <I n="ShieldCheck" s={19} />
+              {t('My account|Mein Konto')}
+            </button>
+          )}
+          {!restricted && (
+            <button class="nav" onClick={() => open('settings')}>
+              <I n="Settings" s={19} />
+              {t('Settings|Einstellungen')}
+            </button>
+          )}
           <button class="profile" onClick={() => open('workspace')}>
             <b class="studio">{initials(db.config.name)}</b>
             <span>
               {db.config.name}
-              <small>{isDemo ? t('Demo workspace|Demo-Bereich') : t('Administrator|Administration')}</small>
+              <small>
+                {isDemo
+                  ? t('Demo workspace|Demo-Bereich')
+                  : t(restricted ? 'Staff|Team' : 'Business owner|Inhaber')}
+              </small>
             </span>
             <I n="ChevronsUpDown" s={15} />
           </button>
@@ -281,7 +310,7 @@ function Desk() {
           </div>
         </header>
         <ErrorBox msg={task.err} />
-        {!isDemo && !db.config.published && (
+        {!isDemo && !restricted && !db.config.published && (
           <button class="note setup" onClick={() => open('settings')}>
             {t(
               'Online booking is paused. Add your team and services, then enable bookings in Settings.|Buchung pausiert. Team und Leistungen anlegen und Buchungen in den Einstellungen aktivieren.',
@@ -299,7 +328,11 @@ function Desk() {
         )}
         <Footer />
       </main>
-      {modal && <Forms key={modal.type + (modal.record?.id || '')} {...modal} />}
+      {modal && ['account', 'access'].includes(modal.type) ? (
+        <Account key={modal.type} team={modal.type === 'access'} />
+      ) : (
+        modal && <Forms key={modal.type + (modal.record?.id || '')} {...modal} />
+      )}
       {toast && !modal && (
         <div class="toast" role="status">
           {toast}
@@ -315,6 +348,11 @@ function Catalog() {
     <div class="stack data">
       {staff && (
         <div class="row">
+          {!isDemo && (
+            <B primary i="UserPlus" onClick={() => open('access')}>
+              {t('Staff access|Teamzugänge')}
+            </B>
+          )}
           <B i="CalendarOff" onClick={() => open('block')}>
             {t('Block time|Zeit blockieren')}
           </B>
@@ -436,23 +474,25 @@ function Records() {
             options={[['', t('All statuses|Alle Status')], ...stateOptions(states)]}
           />
         )}
-        <B
-          i="Download"
-          disabled={!list.length}
-          onClick={() =>
-            clients
-              ? download(
-                  'clients.csv',
-                  csv([
-                    ['Name', 'Email', 'Phone', 'Appointments'],
-                    ...list.map((b) => [b.name, b.email, b.phone, b.n]),
-                  ]),
-                )
-              : exportList(list)
-          }
-        >
-          CSV
-        </B>
+        {db.account?.role !== 'staff' && (
+          <B
+            i="Download"
+            disabled={!list.length}
+            onClick={() =>
+              clients
+                ? download(
+                    'clients.csv',
+                    csv([
+                      ['Name', 'Email', 'Phone', 'Appointments'],
+                      ...list.map((b) => [b.name, b.email, b.phone, b.n]),
+                    ]),
+                  )
+                : exportList(list)
+            }
+          >
+            CSV
+          </B>
+        )}
       </div>
       {!list.length && <Empty>{t('No matching records|Keine passenden Einträge')}</Empty>}
       {list.slice(0, limit).map((b) =>
