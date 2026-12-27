@@ -1,3 +1,4 @@
+import { watchRelease } from './updates.mjs'
 import { Account, SignIn, takeLink } from './access.jsx'
 import { render } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
@@ -280,7 +281,7 @@ function Desk() {
           </button>
         </div>
       </aside>
-      <main>
+      <main data-update-safe={modal || menu || needle ? undefined : 'yes'}>
         <div class="mobile">
           <Tool i="Menu" label="Menu|Menü" onClick={() => T(true)} />
           <Brand />
@@ -611,4 +612,7 @@ function Reports() {
 }
 // Preserve unexpired 1.1 invitation and recovery links sent to /admin/.
 if (isOpen && /^#(invite|reset)=/.test(location.hash)) location.replace(base + 'team/' + location.hash)
-else render(staffView ? <Desk /> : <Customer />, document.getElementById('root'))
+else {
+  render(staffView ? <Desk /> : <Customer />, document.getElementById('root'))
+  watchRelease(window, __BF_BUILD__)
+}

@@ -279,7 +279,7 @@ export function SignIn({ link, onLogin, initialError }) {
         </div>
       </div>
       <div class="accessLegal">
-        LKNZMZD · BookingFlow v1.2 <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
+        LKNZMZD · BookingFlow v{__BF_VERSION__} <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
       </div>
     </div>
   )

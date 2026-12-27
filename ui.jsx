@@ -285,7 +285,7 @@ async function post(route, data) {
 export function Brand() {
   return (
     <a class="brand" href={staffView ? deskPath : bookPath}>
-      <img src="/logo.svg" width="33" height="33" alt="" />
+      <img src={__BF_ASSETS__ + 'logo.svg'} width="33" height="33" alt="" />
       BookingFlow
     </a>
   )
@@ -361,7 +361,7 @@ export const stateOptions = (states) => Object.entries(states).map(([v, label]) 
 export function Footer() {
   return (
     <footer>
-      <span>LKNZMZD BookingFlow v1.2</span>
+      <span>LKNZMZD BookingFlow v{__BF_VERSION__}</span>
       <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
       <a href={alternate + location.hash}>{lang === 'en' ? 'Deutsch' : 'English'}</a>
     </footer>

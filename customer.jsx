@@ -229,7 +229,10 @@ export function Customer() {
     S(4)
   }
   return (
-    <div class="customer">
+    <div
+      class="customer"
+      data-update-safe={db && !task.busy && (step === 0 || step === 3) ? 'yes' : undefined}
+    >
       <header>
         <Brand />
         <div class="row">

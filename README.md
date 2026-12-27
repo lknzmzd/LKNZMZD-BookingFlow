@@ -1,8 +1,14 @@
-# LKNZMZD BookingFlow 1.2.0
+# LKNZMZD BookingFlow 1.2.1
 
 Open **[My calendar](https://bookingflow.lknzmzd.com/admin/)** and start scheduling. Personal calendars need no login, setup key, email provider or Cloudflare secrets. The app runs in English and German.
 
 [Deploy on Cloudflare](CLOUDFLARE.md) · [Google Search launch checklist](SEO.md)
+
+## Getting the current release
+
+If an older tab shows the original sign-in screen, open [the updated calendar](https://bookingflow.lknzmzd.com/admin/?bfv=1.2.1) once. Keep your cookies. Clearing them can disconnect you from the calendar.
+
+The footer shows the package version. [Release details](https://bookingflow.lknzmzd.com/version.json) show the build ID and, when available, the deployed Git commit. Starting with 1.2.1, the app checks for new builds on tab focus, on return from history and every two minutes while visible. An idle calendar refreshes automatically. Finish or close any open form before the update takes effect.
 
 ## Start without an account
 

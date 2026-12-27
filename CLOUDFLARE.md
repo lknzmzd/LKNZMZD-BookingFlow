@@ -1,4 +1,4 @@
-# BookingFlow 1.2 on Cloudflare
+# BookingFlow 1.2.1 on Cloudflare
 
 **No app secrets are required.** Use a Worker with static assets and the existing SQLite-backed Durable Object binding. Cloudflare’s normal deployment authorization still applies. The personal calendar needs no login, setup token, database ID or email provider.
 
@@ -9,6 +9,15 @@
 3. Visit [My calendar](https://bookingflow.lknzmzd.com/admin/). You should immediately see the calendar without a sign-in screen. The root address opens the dashboard when the original team calendar is unpublished. The German dashboard is at `/de/admin/`. Use **Team**, **Services** and **Settings** to customize the defaults.
 4. Enable public booking in **Settings** and save. Use **Booking page → Copy link** to share the customer page. The `?book=` parameter selects only the public page. Do not remove it. In another browser, book a test appointment via that link, save the private link and check the appointment in the first browser. The second browser should see its own dashboard at `/admin/`.
 5. **Existing v1.1 users** can still open the original private team calendar at [Team](https://bookingflow.lknzmzd.com/team/) using their existing account. A published team calendar stays available to customers at `/`. Keep its existing keys if in use, especially `MFA_KEY`. Personal calendars never inherit the team's permissions, bookings or email sender.
+
+### Check a deployment when Chrome shows an older version
+
+1. Check the latest commit on `main` and its **Workers Builds** result. In Cloudflare, confirm **Deployments** shows the intended version receiving production traffic. Verify the custom domain is attached to this Worker in **Settings → Domains & Routes**.
+2. Open [version.json](https://bookingflow.lknzmzd.com/version.json) on the custom domain. Compare `version` with package.json and `commit` with GitHub. The commit comes from `WORKERS_CI_COMMIT_SHA` and can be null on a local build. Compare the `build` field with the HTML response header `X-BookingFlow-Build`. A missing or older manifest warrants checking the deployment, hostname and cache rules before changing anything in the browser.
+3. For an old tab created before automatic updates were available, open [the dashboard with a new URL](https://bookingflow.lknzmzd.com/admin/?bfv=1.2.1). On Windows, Ctrl+Shift+R also requests a fresh page. Keep site data and cookies intact. Verify **BookingFlow v1.2.1** in the footer.
+4. If a custom Cache Rule overrides response headers, exclude BookingFlow HTML, `/version.json`, `/app.js`, `/style.css` and `/api/*` from forced caching. If necessary, purge affected URLs only. Never purge unrelated projects to refresh one app.
+
+The build places scripts, dynamic imports, styles, fonts and logos under an immutable release directory. HTML, release metadata and the legacy entry points use `Cache-Control: no-store`. The legacy script requests fresh HTML while preserving the original page, query and fragment. The updater does not clear cookies, storage or calendar records. It defers reload while a dialog, login or customer booking form is active. The build remains usable when the release check fails.
 
 ### How automatic access works
 

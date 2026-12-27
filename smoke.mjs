@@ -67,7 +67,15 @@ try {
   for (let i = 0; i < 240 && !log.includes('Ready on http') && command.exitCode === null; i++)
     await delay(1000)
   assert.ok(log.includes('Ready on http'), log.slice(-900))
+  const { assets, build, version } = JSON.parse(readFileSync('dist/version.json', 'utf8'))
   for (const path of [
+    '/version.json',
+    '/admin/?bfv=' + build,
+    '/?book=testing',
+    assets + 'app.js',
+    assets + 'style.css',
+    assets + 'font.woff2',
+    assets + 'logo.svg',
     ...Array.from(
       readFileSync('dist/sitemap.xml', 'utf8').matchAll(/<loc>(.*?)<\/loc>/g),
       (r) => new URL(r[1]).pathname,
@@ -94,8 +102,23 @@ try {
     if (path === '/') assert.ok(r.headers.has('content-security-policy'))
     const content = await r.arrayBuffer()
     assert.ok(content.byteLength)
+    if (path === '/missing-test') continue
+    const cache = r.headers.get('cache-control') || ''
+    assert.equal(r.headers.get('x-bookingflow-build'), build, path)
+    assert.equal(r.headers.get('x-bookingflow-version'), version, path)
+    if (path.startsWith(assets)) {
+      assert.match(cache, /immutable/, path + ' ' + cache)
+      assert.doesNotMatch(cache, /no-store/, path)
+    } else {
+      assert.match(cache, /no-store/, path + ' ' + cache)
+      assert.doesNotMatch(cache, /immutable/, path)
+    }
+    if (path === '/version.json') assert.equal(JSON.parse(new TextDecoder().decode(content)).build, build)
+    if (path.includes('/admin/')) assert.ok(new TextDecoder().decode(content).includes(assets + 'app.js'))
   }
-  console.log('Passed both language versions, dashboards, assets, headers and 404 routing.')
+  console.log(
+    'Passed both languages, dashboards, asset versions, cache policies, version manifest and 404 routing.',
+  )
   const board = { action: 'dashboard' }
   assert.equal((await request(board)).status, 401)
   assert.equal((await post('desk', board, '', origin, { authorization: 'Bearer ' + key })).status, 401)
