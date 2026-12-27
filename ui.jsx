@@ -169,16 +169,42 @@ export function Foot({ label, disabled = false, children, onCancel }) {
   )
 }
 import { local, at, ics } from './engine.mjs'
+const querySpace = new URLSearchParams(location.search).get('book')
 export const route = document.body.dataset.mode,
   isDemo = route.startsWith('demo'),
+  isOpen = route === 'open-desk',
+  isTeam = route === 'desk',
   staffView = route.endsWith('desk'),
-  bookPath = base + (isDemo ? 'demo/book/' : ''),
-  deskPath = base + (isDemo ? 'demo/' : 'admin/')
+  personalBooking = route === 'book' && querySpace !== null,
+  deskPath = base + (isDemo ? 'demo/' : isTeam ? 'team/' : 'admin/')
+const customerPath = (space) => base + '?book=' + encodeURIComponent(space)
+export let bookPath = isDemo ? base + 'demo/book/' : personalBooking ? customerPath(querySpace) : base
+let space
+let opened
+async function openCalendar(data) {
+  // Serialize the first visit in two tabs so both use the same cookie.
+  if (!opened) {
+    const start = () => post('open', { action: 'start' })
+    opened = navigator.locks ? navigator.locks.request('bookingflow-start', start) : start()
+  }
+  await opened
+  const result = await post('open', { ...data, space })
+  if (space && space !== result.space) {
+    location.reload()
+    throw Error('Calendar changed.|Kalender geändert.')
+  }
+  space = result.space
+  bookPath = customerPath(space)
+  return result
+}
 export function returnToSignIn() {
   history.replaceState(null, '', deskPath)
   location.reload()
 }
-export const alternate = (lang === 'en' ? '/de/' : '/') + location.pathname.slice(base.length)
+export const alternate =
+  (lang === 'en' ? '/de/' : '/') +
+  location.pathname.slice(base.length) +
+  (personalBooking ? '?book=' + encodeURIComponent(querySpace) : '')
 export const initials = (s) =>
   s
     .split(' ')
@@ -237,7 +263,8 @@ export async function call(data) {
     const { localDemo } = await import('./demo.mjs')
     return localDemo({ ...data, lang, admin: staffView })
   }
-  return post(staffView ? 'desk' : 'calendar', data)
+  if (isOpen) return openCalendar(data)
+  return post(staffView ? 'desk' : 'calendar', personalBooking ? { ...data, space: querySpace } : data)
 }
 export const auth = (action, fields = {}) => post('auth', { ...fields, action })
 async function post(route, data) {
@@ -247,7 +274,9 @@ async function post(route, data) {
     credentials: route === 'calendar' ? 'omit' : 'same-origin',
     body: JSON.stringify({ ...data, lang }),
   })
-  const result = await res.json()
+  const result = await res.json().catch(() => {
+    throw Error('Could not reach the calendar. Please reload.|Kalender nicht erreichbar. Bitte neu laden.')
+  })
   if (res.status === 401 && (route === 'desk' || data.action === 'account'))
     window.dispatchEvent(new Event('bf-expired'))
   if (!res.ok) throw Error(result.error || 'Unable to connect.|Verbindung fehlgeschlagen.')
@@ -332,7 +361,7 @@ export const stateOptions = (states) => Object.entries(states).map(([v, label]) 
 export function Footer() {
   return (
     <footer>
-      <span>LKNZMZD BookingFlow v1.1</span>
+      <span>LKNZMZD BookingFlow v1.2</span>
       <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
       <a href={alternate + location.hash}>{lang === 'en' ? 'Deutsch' : 'English'}</a>
     </footer>

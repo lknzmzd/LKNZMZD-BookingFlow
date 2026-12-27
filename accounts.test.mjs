@@ -87,7 +87,7 @@ test('Account recovery is generic, single-use, invalidates older links and revok
   assert.deepEqual(first.data, unknown.data)
   assert.ok(!unknown.mail)
   assert.deepEqual(first.mail.to, [email])
-  assert.match(first.mail.text, /https:\/\/appointments.example\/de\/admin\/#reset=/)
+  assert.match(first.mail.text, /https:\/\/appointments.example\/de\/team\/#reset=/)
   const next = run(forgot),
     p = crypto.randomUUID()
   const reset = { action: 'reset', password: p, token: next.mail.text.split('=').at(-1) }

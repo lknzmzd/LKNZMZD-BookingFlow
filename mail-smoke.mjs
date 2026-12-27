@@ -89,7 +89,7 @@ try {
   assert.deepEqual(mailbox[1].body.to, [email])
   const link = new URL(mailbox[1].body.text.split('\n').at(-1))
   assert.equal(link.origin, origin)
-  assert.equal(link.pathname, '/de/admin/')
+  assert.equal(link.pathname, '/de/team/')
   assert.match(link.hash, /^#reset=[\w-]+$/)
   const password = crypto.randomUUID()
   const reset = { token: link.hash.split('=')[1], password }

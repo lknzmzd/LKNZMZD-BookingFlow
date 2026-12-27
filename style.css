@@ -2050,6 +2050,8 @@ body:has(.customer) .guideLink {
   font-weight: 610;
 }
 .accessFoot {
+  flex-wrap: wrap;
+  gap: 15px;
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: center;
@@ -2152,5 +2154,54 @@ body:has(.customer) .guideLink {
   }
   .recovery {
     grid-template-columns: 1fr;
+  }
+}
+
+/* First visit to a personal calendar */
+.startCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 16px 18px;
+  color: var(--ink);
+  background: linear-gradient(110deg, #f3f1ff, #f9f9ff);
+  border: 1px solid #e6e2fc;
+  border-radius: 15px;
+}
+.startCard .startIcon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: white;
+  border-radius: 13px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.startCard p {
+  margin-top: 4px;
+  color: #585972;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.startCard .btn {
+  margin-left: auto;
+  color: #5237c7;
+  border-color: #ded6fa;
+  flex-shrink: 0;
+}
+@media (max-width: 740px) {
+  .startCard {
+    flex-direction: column;
+    align-items: start;
+    gap: 12px;
+    padding: 15px;
+  }
+  .startCard .startIcon {
+    display: none;
+  }
+  .startCard .btn {
+    margin: 0;
   }
 }

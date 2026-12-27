@@ -14,8 +14,8 @@ import {
   t,
   base,
   isDemo,
-  alternate,
-  bookPath,
+  isOpen,
+  isTeam,
   returnToSignIn,
   lang,
   staffView,
@@ -52,7 +52,7 @@ const pages = {
 const pageCode = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'calendar')
 function Desk() {
   const [db, D] = useState(null),
-    [link] = useState(() => (isDemo ? null : takeLink())),
+    [link] = useState(() => (isTeam ? takeLink() : null)),
     [checking, Loading] = useState(true),
     [requestedPage, G] = useState(pageCode),
     [modal, M] = useState(null),
@@ -88,7 +88,7 @@ function Desk() {
     else
       refresh()
         .catch((e) => {
-          if (isDemo) task.set(e.message)
+          if (!isTeam) task.set(e.message)
         })
         .finally(() => Loading(false))
     const tick = setInterval(() => update(Date.now()), 30000)
@@ -127,13 +127,18 @@ function Desk() {
     return () => clearTimeout(t)
   }, [toast])
   if (!db) {
-    if (checking || isDemo)
+    if (checking || !isTeam)
       return (
         <section class="center">
           <div class="stack">
             <Brand />
-            <p>{t('Loading calendar…|Kalender wird geladen…')}</p>
+            {!task.err && <p>{t('Loading calendar…|Kalender wird geladen…')}</p>}
             <ErrorBox msg={task.err} />
+            {task.err && (
+              <B primary onClick={() => location.reload()}>
+                {t('Retry|Erneut versuchen')}
+              </B>
+            )}
           </div>
         </section>
       )
@@ -247,7 +252,7 @@ function Desk() {
         <Mini />
         <TeamList />
         <div class="bottom">
-          {!isDemo && (
+          {isTeam && (
             <button class="nav" onClick={() => open('account')}>
               <I n="ShieldCheck" s={19} />
               {t('My account|Mein Konto')}
@@ -266,7 +271,9 @@ function Desk() {
               <small>
                 {isDemo
                   ? t('Demo workspace|Demo-Bereich')
-                  : t(restricted ? 'Staff|Team' : 'Business owner|Inhaber')}
+                  : isOpen
+                    ? t('This browser|Dieser Browser')
+                    : t(restricted ? 'Staff|Team' : 'Business owner|Inhaber')}
               </small>
             </span>
             <I n="ChevronsUpDown" s={15} />
@@ -310,7 +317,25 @@ function Desk() {
           </div>
         </header>
         <ErrorBox msg={task.err} />
-        {!isDemo && !restricted && !db.config.published && (
+        {isOpen && !db.config.published && page === 'calendar' && (
+          <section class="startCard">
+            <span class="startIcon">
+              <I n="CalendarCheck" s={23} />
+            </span>
+            <div>
+              <strong>{t('Your calendar is ready|Dein Kalender ist bereit')}</strong>
+              <p>
+                {t(
+                  'Add an appointment now or set up your customer booking page. Keep using this browser to manage your calendar.|Jetzt Termine anlegen oder die Buchungsseite einrichten. Diesen Browser für den Kalender weiterverwenden.',
+                )}
+              </p>
+            </div>
+            <B small onClick={() => open('settings')}>
+              {t('Set up booking page|Buchungsseite einrichten')}
+            </B>
+          </section>
+        )}
+        {isTeam && !restricted && !db.config.published && (
           <button class="note setup" onClick={() => open('settings')}>
             {t(
               'Online booking is paused. Add your team and services, then enable bookings in Settings.|Buchung pausiert. Team und Leistungen anlegen und Buchungen in den Einstellungen aktivieren.',
@@ -348,7 +373,7 @@ function Catalog() {
     <div class="stack data">
       {staff && (
         <div class="row">
-          {!isDemo && (
+          {isTeam && (
             <B primary i="UserPlus" onClick={() => open('access')}>
               {t('Staff access|Teamzugänge')}
             </B>
@@ -584,4 +609,6 @@ function Reports() {
     </div>
   )
 }
-render(staffView ? <Desk /> : <Customer />, document.getElementById('root'))
+// Preserve unexpired 1.1 invitation and recovery links sent to /admin/.
+if (isOpen && /^#(invite|reset)=/.test(location.hash)) location.replace(base + 'team/' + location.hash)
+else render(staffView ? <Desk /> : <Customer />, document.getElementById('root'))

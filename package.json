@@ -1,6 +1,6 @@
 {
   "name": "lknzmzd-bookingflow",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,7 @@
     "deploy": "wrangler deploy",
     "dry-run": "wrangler deploy --dry-run",
     "preview:build": "node build.mjs --demo",
-    "test:worker": "node smoke.mjs && node mail-smoke.mjs",
+    "test:worker": "node open-smoke.mjs && node smoke.mjs && node mail-smoke.mjs",
     "dev": "npm run build && wrangler dev --local",
     "release": "npm run check && npm run test:worker && npm run dry-run"
   },

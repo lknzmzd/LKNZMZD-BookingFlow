@@ -9,6 +9,7 @@ import {
   lang,
   alternate,
   isDemo,
+  personalBooking,
   I,
   Tool,
   B,
@@ -162,6 +163,10 @@ export function Customer() {
   useEffect(() => {
     task.run(async () => {
       const data = await call({ action: 'catalog' })
+      if (!isDemo && !personalBooking && !location.hash.startsWith('#manage=') && !data.config.published) {
+        location.replace(deskPath + location.hash)
+        return
+      }
       D(data)
       if (location.hash.startsWith('#manage=')) {
         const token = location.hash.slice(8)
@@ -171,7 +176,7 @@ export function Customer() {
       }
     })
     const hash = () => {
-      if (!location.hash && location.href.endsWith('/')) location.reload()
+      if (!location.hash || location.hash.startsWith('#manage=')) location.reload()
     }
     window.addEventListener('hashchange', hash)
     return () => window.removeEventListener('hashchange', hash)
@@ -233,7 +238,7 @@ export function Customer() {
           </a>
           <a href={deskPath} class="btn small">
             <I n="CalendarDays" />
-            {isDemo ? t('Demo calendar|Demo-Kalender') : t('Staff sign in|Teamanmeldung')}
+            {isDemo ? t('Demo calendar|Demo-Kalender') : t('My calendar|Mein Kalender')}
           </a>
         </div>
       </header>

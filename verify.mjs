@@ -74,7 +74,8 @@ console.log(
 
 for (const pre of ['/', '/de/']) {
   for (const [suffix, role] of [
-    ['admin/', 'desk'],
+    ['admin/', 'open-desk'],
+    ['team/','desk'],
     ['demo/', 'demo-desk'],
     ['demo/book/', 'demo-book'],
   ]) {

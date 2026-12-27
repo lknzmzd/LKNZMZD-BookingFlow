@@ -73,6 +73,8 @@ try {
       (r) => new URL(r[1]).pathname,
     ),
     '/admin/',
+    '/team/',
+    '/de/team/',
     '/demo/',
     '/demo/book/',
     '/de/admin/',

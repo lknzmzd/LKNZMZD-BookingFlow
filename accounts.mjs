@@ -229,7 +229,7 @@ export class Accounts {
       kind,
       now + (invite ? 2 * day : 30 * min),
     )
-    const path = (lang === 'de' ? '/de/' : '/') + 'admin/#' + kind + '=' + value
+    const path = (lang === 'de' ? '/de/' : '/') + 'team/#' + kind + '=' + value
     const subject = invite
       ? t('Your BookingFlow invitation|Ihre BookingFlow-Einladung')
       : t('Reset your BookingFlow password|BookingFlow-Passwort zurücksetzen')

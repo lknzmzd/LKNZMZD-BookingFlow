@@ -14,6 +14,8 @@ import {
   Empty,
   t,
   isDemo,
+  isTeam,
+  isOpen,
   alternate,
   base,
   lang,
@@ -552,6 +554,13 @@ function Settings() {
         {...field('auto')}
       />
       <Check label="Enable public bookings|Öffentliche Buchung aktivieren" {...field('published')} />
+      {isOpen && (
+        <small>
+          {t(
+            'Check your services and working hours before sharing. After saving, select Booking page to copy your link.|Leistungen und Arbeitszeiten vor dem Teilen prüfen. Nach dem Speichern unter Buchungsseite den Link kopieren.',
+          )}
+        </small>
+      )}
       <p class="note">
         {db.emailEnabled
           ? t('Email delivery configured|E-Mail-Versand eingerichtet')
@@ -593,9 +602,13 @@ function Info({ mode, r }) {
             ? t(
                 'This sample workspace is saved in this browser only. Use fictional details. Email delivery is disabled.|Die Demo wird nur in diesem Browser gespeichert. Nur Beispieldaten verwenden. E-Mail-Versand ist deaktiviert.',
               )
-            : t('Team calendar|Teamkalender')}
+            : isOpen
+              ? t(
+                  'This browser opens your calendar automatically. Bookings are stored on Cloudflare. Clearing cookies or switching browsers will disconnect you. Export records you need to keep.|Dieser Browser öffnet den Kalender automatisch. Buchungen liegen bei Cloudflare. Nach dem Löschen von Cookies oder einem Browserwechsel fehlt der Zugriff. Wichtige Einträge exportieren.',
+                )
+              : t('Team calendar|Teamkalender')}
         </p>
-        {!isDemo && (
+        {isTeam && (
           <B i="ShieldCheck" onClick={() => open('account')}>
             {t('Account & security|Konto und Sicherheit')}
           </B>
@@ -636,6 +649,10 @@ function Info({ mode, r }) {
           >
             {t('Reset demo|Demo zurücksetzen')}
           </B>
+        ) : isOpen ? (
+          <a class="text" href={base + 'demo/'}>
+            {t('Explore a sample calendar|Beispielkalender ansehen')}
+          </a>
         ) : (
           <B onClick={() => task.run(logout)}>{t('Sign out|Abmelden')}</B>
         )}
@@ -656,13 +673,28 @@ function Info({ mode, r }) {
         {!db.config.published && (
           <p>{t('Bookings are paused in Settings.|Buchungen sind in den Einstellungen pausiert.')}</p>
         )}
-        <div class="summary">{location.origin + bookPath}</div>
-        <div class="row">
-          <a class="btn primary" href={bookPath}>
-            {t('Open booking page|Buchungsseite öffnen')}
-          </a>
-          <Copy value={location.origin + bookPath} />
-        </div>
+        {isOpen && !db.config.published ? (
+          <B primary i="Settings" onClick={() => open('settings')}>
+            {t('Set up booking page|Buchungsseite einrichten')}
+          </B>
+        ) : (
+          <>
+            {isOpen && (
+              <p>
+                {t(
+                  'Share this link with customers. They can choose a service and book without an account.|Diesen Link mit Kunden teilen. Sie können ohne Konto eine Leistung auswählen und buchen.',
+                )}
+              </p>
+            )}
+            <div class="summary">{location.origin + bookPath}</div>
+            <div class="row">
+              <a class="btn primary" href={bookPath}>
+                {t('Open booking page|Buchungsseite öffnen')}
+              </a>
+              <Copy value={location.origin + bookPath} />
+            </div>
+          </>
+        )}
       </Modal>
     )
   const search = mode === 'search',

@@ -1,12 +1,21 @@
-# LKNZMZD BookingFlow 1.1.0
+# LKNZMZD BookingFlow 1.2.0
 
-A bilingual appointment scheduler for one business and its team, built for Cloudflare Workers. Customers book available services. Staff manage the same schedule, review requests, and keep a visit history. The demo uses a fictional salon in Berlin.
+Open **[My calendar](https://bookingflow.lknzmzd.com/admin/)** and start scheduling. Personal calendars need no login, setup key, email provider or Cloudflare secrets. The app runs in English and German.
 
-[Deployment steps](CLOUDFLARE.md) · [Google Search launch checklist](SEO.md)
+[Deploy on Cloudflare](CLOUDFLARE.md) · [Google Search launch checklist](SEO.md)
 
-## What changed in 1.1
+## Start without an account
 
-**Upgrading an existing calendar?** Add a fresh `OWNER_SETUP_KEY` to the existing Worker before deployment if possible. Open `/admin/` to create the owner account once. The former `ADMIN_TOKEN` no longer grants access. Keep the Durable Object and its migration history in place. See [the upgrade instructions](CLOUDFLARE.md) for runtime secrets, recovery and rollout checks.
+1. Open `/admin/` or `/de/admin/`. Each browser profile gets its own calendar with a person and a 30-minute appointment type ready to edit. Click **New appointment** to add a visit immediately.
+2. In **Team** and **Services**, edit names, hours, prices and durations. Under **Settings**, check the time zone, currency and contact information. Publish only when you are ready for customers.
+3. Turn on **Enable public bookings**, save and select **Booking page → Copy link**. Share that link with customers on any device. Each customer can save a private link to change one appointment. Email is off for personal calendars.
+4. Return to the same site in the same browser profile. Calendar data stays in Cloudflare. A private browser cookie restores management access for up to a year, renewed when you open the dashboard. Anyone with access to that browser profile can manage the calendar. Do not use shared or private browsing for records you want to keep.
+
+**Important** — Clearing cookies, moving to another browser or changing domains disconnects you from the original calendar. Clearing cookies does not remove cloud data or pause a published page. There is no account recovery for personal calendars. Pause public booking before retiring a browser, and export any needed records. CSV exports cannot restore management access.
+
+## Optional protected team calendar
+
+Upgrading from v1.1 preserves the original business, accounts, bookings and private links. Its dashboard is now at `/team/`. Existing invitations and recovery links sent to `/admin/` still reach the protected form. A published team booking page continues to work at the homepage. Personal calendars stay independent. The team features below are optional and have no effect on personal calendar access.
 
 | Who | Access |
 |---|---|
@@ -31,8 +40,10 @@ The **production build** uses the following routes, also available under `/de/`.
 
 | Path | Use |
 | --- | --- |
-| `/` | Live booking page. Closed until configured. |
-| `/admin/` | Owner setup, sign-in and private role-based calendar |
+| `/` | Opens your calendar unless the original business has an active booking page. Existing private links remain valid. |
+| `/admin/` | Personal calendar with automatic access in this browser |
+| `/?book=…` | Customer booking link for one personal calendar |
+| `/team/` | Optional team sign-in and private role-based calendar |
 | `/demo/` | Local demo calendar, isolated from production |
 | `/demo/book/` | Demo customer flow in the same browser |
 | `/online-booking/` | How to reserve and check a time |
@@ -49,7 +60,7 @@ npm run release
 
 This runs `npm run check` (unit tests, production build and site verification), `npm run test:worker` (Wrangler and Miniflare integration tests), and `npm run dry-run` (deployment packaging). The tests use disposable local storage and intercept outbound account mail. They cover permissions, invitation reuse, HTTPS cookies, recovery, session revocation, authenticators, competing bookings and customer links. Set `TEST_PORT` if 8887 is occupied. No Cloudflare login or live email credentials are needed.
 
-For interactive local work, create the ignored `.dev.vars` file with independent development-only values for `OWNER_SETUP_KEY` and `MFA_KEY`, each at least 32 characters. Leave email settings unset. Run `npm run dev`, open the printed localhost address followed by `/admin/`, and create the owner. Use test data only. Localhost uses a separate development cookie. Production requires HTTPS.
+Run `npm run dev` and open the printed localhost address with `/admin/`. No environment file is required. The Worker uses a separate localhost cookie. The optional team flow has its own setup in [CLOUDFLARE.md](CLOUDFLARE.md).
 
 The optional `npm run preview:build` generates a browser-only demo for private review. Always run `npm run check` again to restore the production build before deploying.
 
@@ -74,12 +85,12 @@ The private management link permits access to a single appointment. Anyone with 
 
 ## Operating boundaries
 
-- One business, one owner, one account per invited staff calendar and one Cloudflare Durable Object per deployment. For different businesses, deploy separate Workers and storage. This release has no cross-business account system.
+- Each personal calendar has its own Durable Object. A deployment can also host the original protected team calendar with its own owner and staff.
 - One appointment per person at a time, one regular shift per weekday, with optional blocks. Room capacity, group classes, repeat series, waiting lists and payment processing are outside this release.
 - Designed for small calendars with up to 100 staff, 100 services, 1,000 time blocks and 5,000 appointment records. Reads load the active calendar into memory. Archive and review retention before reaching limits. An administrator may permanently delete inactive visits. Exports are records for review, not a database restore mechanism.
 - Active staff pages refresh on focus and every minute outside dialogs. Stale writes fail. If another person changed the calendar, close the dialog and refresh before editing again.
 - The demo uses local storage. Use test data only. Private preview changes never transfer to a production deployment. Live appointments persist in the Worker’s SQLite-backed Durable Object. Review commercial, privacy, backup and accessibility requirements before serving customers.
-- Optional Resend notifications cover bookings, changes, approvals, cancellations and reminders for confirmed appointments more than 24 hours away. No email account, sender, live messages or credentials are bundled.
+- On the protected team calendar, optional Resend notifications cover bookings, changes, approvals, cancellations and reminders for confirmed appointments more than 24 hours away. No email account, sender, live messages or credentials are bundled.
 
 ## Source map
 

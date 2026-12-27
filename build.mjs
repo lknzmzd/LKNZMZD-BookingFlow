@@ -101,7 +101,7 @@ for (const lang of ['en', 'de']) {
    .map((g) => '<a href="' + url(lang, g[0]) + '">' + t(g[1]) + '</a>')
    .join(
      '',
-   )}</div></div><footer>LKNZMZD · BookingFlow 1.1 · <a href="/licenses.txt">${t('Licenses|Lizenzen')}</a></footer></article>`
+   )}</div></div><footer>LKNZMZD · BookingFlow 1.2 · <a href="/licenses.txt">${t('Licenses|Lizenzen')}</a></footer></article>`
     const json = {
       '@context': 'https://schema.org',
       '@type': id ? 'WebPage' : 'WebApplication',
@@ -114,7 +114,7 @@ for (const lang of ['en', 'de']) {
         ? {
             applicationCategory: 'BusinessApplication',
             operatingSystem: 'Any',
-            softwareVersion: '1.1.0',
+            softwareVersion: '1.2.0',
           }
         : {}),
     }
@@ -136,7 +136,8 @@ for (const lang of ['en', 'de']) {
     write(path.slice(1) + 'index.html', html.replace('<body>', '<body data-mode="' + mode + '">'))
     if (!id)
       for (const [dir, role] of [
-        ['admin', preview ? 'demo-desk' : 'desk'],
+        ['admin', preview ? 'demo-desk' : 'open-desk'],
+        ['team',preview?'demo-desk':'desk'],
         ['demo', 'demo-desk'],
         ['demo/book', 'demo-book'],
       ]) {

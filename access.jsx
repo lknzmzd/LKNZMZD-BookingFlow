@@ -269,6 +269,9 @@ export function SignIn({ link, onLogin, initialError }) {
         <ErrorBox msg={task.err || (!state && initialError)} />
         {!state && task.err && <B onClick={load}>{t('Retry|Erneut versuchen')}</B>}
         <div class="accessFoot">
+          <a class="text" href={base + 'admin/'}>
+            {t('Open my calendar without signing in|Eigenen Kalender ohne Anmeldung öffnen')}
+          </a>
           <a class="text" href={base}>
             <I n="CalendarDays" s={17} />
             {t('Book an appointment|Termin buchen')}
@@ -276,7 +279,7 @@ export function SignIn({ link, onLogin, initialError }) {
         </div>
       </div>
       <div class="accessLegal">
-        LKNZMZD · BookingFlow v1.1 <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
+        LKNZMZD · BookingFlow v1.2 <a href={base + 'privacy/'}>{t('Privacy|Datenschutz')}</a>
       </div>
     </div>
   )
